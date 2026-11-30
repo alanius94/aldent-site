@@ -207,26 +207,35 @@
       } catch (_) {}
     }
 
-    // Скрытый iOS 17.4+/18+ <input type="checkbox" switch> + <label for> для нативного Taptic в Safari на iPhone
-    let $iosHapticLabel = null;
-    function triggerIosSwitchHaptic() {
-      try {
-        if (!$iosHapticLabel && document.body) {
-          const inp = document.createElement("input");
-          inp.type = "checkbox";
-          inp.id = "ald-ios-haptic-sw";
-          inp.setAttribute("switch", "");
-          inp.style.display = "none";
-          const lbl = document.createElement("label");
-          lbl.htmlFor = inp.id;
-          lbl.setAttribute("aria-hidden", "true");
-          lbl.style.display = "none";
-          document.body.appendChild(inp);
-          document.body.appendChild(lbl);
-          $iosHapticLabel = lbl;
-        }
-        if ($iosHapticLabel) $iosHapticLabel.click();
-      } catch (_) {}
+    // На iOS 26.5+ Safari программный label.click() заблокирован Apple:
+    // Taptic Engine срабатывает только когда палец напрямую касается прозрачного <label for="switch"> поверх кнопки.
+    const isIosBrowser = !tg && /iP(hone|ad|od)/i.test(navigator.userAgent || "");
+    const IOS_SW_ID = "ald-ios-haptic-sw";
+    function ensureIosSwitchInput() {
+      if (!isIosBrowser || !document.body) return false;
+      if (!document.getElementById(IOS_SW_ID)) {
+        const inp = document.createElement("input");
+        inp.type = "checkbox";
+        inp.id = IOS_SW_ID;
+        inp.setAttribute("switch", "");
+        inp.setAttribute("aria-hidden", "true");
+        inp.tabIndex = -1;
+        inp.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;";
+        document.body.appendChild(inp);
+      }
+      return true;
+    }
+    function attachIosHaptics(scope) {
+      if (!ensureIosSwitchInput() || !scope) return;
+      scope.querySelectorAll("button:not(:disabled), [data-open-booking]").forEach(el => {
+        if (el.querySelector(".ab-ios-tap")) return;
+        el.classList.add("ab-ios-host");
+        const lbl = document.createElement("label");
+        lbl.htmlFor = IOS_SW_ID;
+        lbl.className = "ab-ios-tap";
+        lbl.setAttribute("aria-hidden", "true");
+        el.appendChild(lbl);
+      });
     }
 
     function haptic(type) {
@@ -260,9 +269,6 @@
           else navigator.vibrate(45);
           return;
         } catch (_) {}
-      }
-      if (!tgHaptic && type !== "success" && type !== "error") {
-        triggerIosSwitchHaptic();
       }
     }
 
@@ -847,6 +853,10 @@
     }
 
     function render() {
+      try { renderInner(); } finally { attachIosHaptics($main); }
+    }
+
+    function renderInner() {
       syncTgBackButton();
       const stepChanged = prevStep !== null && prevStep !== state.step;
       prevStep = state.step;
@@ -1737,6 +1747,7 @@
         }
       }
       checkHashOpen();
+      attachIosHaptics(document);
       window.addEventListener("hashchange", checkHashOpen);
     } else {
       const sp = new URLSearchParams(location.search);
