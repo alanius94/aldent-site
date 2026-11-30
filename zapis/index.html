@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Онлайн-запись — Стоматология AL-DENT (м. Алтуфьево)</title>
+<meta name="description" content="Запишитесь онлайн в стоматологию AL-DENT в Москве (Шенкурский проезд, 6, м. Алтуфьево). Выберите врача и удобный свободный час. Первичная консультация бесплатно.">
+<link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+<link rel="apple-touch-icon" href="../img/favicon-152.png">
+<link rel="canonical" href="https://aldentclinic.ru/zapis/">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="../booking/widget.css?v=1">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    background: #F2F6FF;
+    color: #1B2330;
+    color-scheme: light;
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .zapis-top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, 0.94);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid #DFE6F3;
+    padding: 10px 16px;
+  }
+  .zapis-top-in {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .zapis-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    text-decoration: none;
+    color: #1B2330;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -.01em;
+  }
+  .zapis-brand img {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: block;
+  }
+  .zapis-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #DFE6F3;
+    background: #fff;
+    color: #1B2330;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .zapis-back:hover { border-color: #1C59FF; color: #1C59FF; }
+  .zapis-wrap {
+    padding: 20px 14px 36px;
+    display: flex;
+    justify-content: center;
+  }
+  #aldBookMount {
+    width: 100%;
+    max-width: 720px;
+  }
+  .is-tg-webapp .zapis-top { display: none; }
+  .is-tg-webapp .zapis-wrap { padding: 8px 8px 20px; }
+  @media (max-width: 600px) {
+    .zapis-top { padding: 8px 12px; }
+    .zapis-wrap { padding: 10px 8px 20px; }
+  }
+</style>
+</head>
+<body>
+  <header class="zapis-top">
+    <div class="zapis-top-in">
+      <a class="zapis-brand" href="../">
+        <img src="../img/logo.png" alt="AL-DENT" width="30" height="30">
+        <span>AL·DENT</span>
+      </a>
+      <a class="zapis-back" href="../">← На сайт</a>
+    </div>
+  </header>
+  <main class="zapis-wrap">
+    <div id="aldBookMount"></div>
+  </main>
+  <script src="../booking/widget.js?v=1"></script>
+  <script>
+    window.AldentBookingInit({
+      mode: "inline",
+      mountEl: document.getElementById("aldBookMount"),
+      imgBase: "../img/",
+      privacyUrl: "../privacy/"
+    });
+  </script>
+</body>
+</html>
