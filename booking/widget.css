@@ -807,7 +807,8 @@
 .doc-book-btn:active { transform: scale(0.97); }
 
 /* Прозрачный слой <label for="switch"> для реального тактильного отклика в iOS 18 / 26.5+ Safari */
-.ab-ios-host { position: relative !important; }
+.ab-ios-host { position: relative; }
+.ald-w-close.ab-ios-host { position: absolute; }
 .ab-ios-tap {
   position: absolute;
   inset: 0;

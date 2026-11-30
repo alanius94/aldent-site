@@ -229,7 +229,8 @@
       if (!ensureIosSwitchInput() || !scope) return;
       scope.querySelectorAll("button:not(:disabled), [data-open-booking]").forEach(el => {
         if (el.querySelector(".ab-ios-tap")) return;
-        el.classList.add("ab-ios-host");
+        const pos = global.getComputedStyle ? global.getComputedStyle(el).position : "";
+        if (!pos || pos === "static") el.classList.add("ab-ios-host");
         const lbl = document.createElement("label");
         lbl.htmlFor = IOS_SW_ID;
         lbl.className = "ab-ios-tap";
