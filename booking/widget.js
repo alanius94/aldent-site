@@ -207,19 +207,21 @@
       } catch (_) {}
     }
 
-    // Скрытый iOS 17.4+ <input type="checkbox" switch> для нативной тактильной отдачи в Safari на iPhone
+    // Скрытый iOS 17.4+/18+ <input type="checkbox" switch> + <label for> для нативного Taptic в Safari на iPhone
     let $iosHapticLabel = null;
     function triggerIosSwitchHaptic() {
       try {
         if (!$iosHapticLabel && document.body) {
-          const lbl = document.createElement("label");
-          lbl.setAttribute("aria-hidden", "true");
-          lbl.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
           const inp = document.createElement("input");
           inp.type = "checkbox";
+          inp.id = "ald-ios-haptic-sw";
           inp.setAttribute("switch", "");
-          inp.tabIndex = -1;
-          lbl.appendChild(inp);
+          inp.style.display = "none";
+          const lbl = document.createElement("label");
+          lbl.htmlFor = inp.id;
+          lbl.setAttribute("aria-hidden", "true");
+          lbl.style.display = "none";
+          document.body.appendChild(inp);
           document.body.appendChild(lbl);
           $iosHapticLabel = lbl;
         }
