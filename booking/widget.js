@@ -238,7 +238,13 @@
       });
     }
 
-    function haptic(type) {
+    let lastTapHapticAt = 0;
+    function haptic(type, fromTap) {
+      const now = Date.now();
+      if (fromTap) {
+        if (now - lastTapHapticAt < 140) return;
+        lastTapHapticAt = now;
+      }
       const rawTg = global.Telegram && global.Telegram.WebApp;
       const tgHaptic = (tg && tg.HapticFeedback) || (rawTg && rawTg.platform && rawTg.platform !== "unknown" && rawTg.HapticFeedback);
       if (tgHaptic) {
@@ -264,13 +270,83 @@
         try {
           if (type === "success") navigator.vibrate([70, 50, 110]);
           else if (type === "error") navigator.vibrate([80, 45, 80]);
-          else if (type === "heavy" || type === "medium") navigator.vibrate(85);
-          else if (type === "light") navigator.vibrate(60);
-          else navigator.vibrate(45);
+          else if (type === "heavy" || type === "medium") navigator.vibrate([85]);
+          else if (type === "light") navigator.vibrate([60]);
+          else navigator.vibrate([45]);
           return;
         } catch (_) {}
       }
     }
+
+    function classifyTapHaptic(el) {
+      if (!el || (el.closest && el.closest("#aldHtBox"))) return null;
+      const btn = el.closest("button:not(:disabled), [data-open-booking], a.btn, .mobile-bar a, .header-call, .zapis-back, summary");
+      if (!btn) return null;
+      if (btn.classList.contains("ab-btn-cta") || btn.classList.contains("ab-btn-danger-solid")) return "medium";
+      if (btn.classList.contains("ab-card") || btn.classList.contains("ab-time-btn") || btn.classList.contains("ab-quick-btn") || btn.hasAttribute("data-open-booking")) return "light";
+      return "selection";
+    }
+
+    // На Android Chrome pointerup/touchend (а не click) является activation-triggering событием по спецификации HTML
+    // и срабатывает до синхронной перерисовки DOM в click-обработчике.
+    if (!isIosBrowser) {
+      document.addEventListener("pointerup", e => {
+        if (e.pointerType === "mouse") return;
+        const kind = classifyTapHaptic(e.target);
+        if (kind) haptic(kind, true);
+      }, { capture: true, passive: true });
+    }
+
+    function mountHapticDiagnostics() {
+      if (!/[?&]haptic_test=1(?:&|$)/.test(location.search || "") || !document.body) return;
+      const box = document.createElement("div");
+      box.id = "aldHtBox";
+      box.style.cssText = "position:fixed;left:10px;right:10px;bottom:10px;z-index:99999;background:#111827;color:#fff;border-radius:14px;padding:12px;font:13px/1.35 system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.4);";
+      const ua = navigator.userAgent || "";
+      const mAnd = ua.match(/Android\s[\d.]+/i);
+      const mChr = ua.match(/Chrome\/[\d.]+/i);
+      const hasVib = typeof navigator.vibrate === "function";
+      box.innerHTML =
+        `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">` +
+          `<b>Haptic Test (${esc((mAnd && mAnd[0]) || "OS?")} · ${esc((mChr && mChr[0]) || "Browser?")})</b>` +
+          `<button type="button" data-ht-close style="background:#374151;color:#fff;border:0;border-radius:8px;padding:4px 9px;">✕</button>` +
+        `</div>` +
+        `<div id="aldHtLog" style="font-size:12px;color:#93c5fd;margin-bottom:8px;">vibrate=${hasVib ? "fn" : "NO"} · tg=${tg ? "yes" : "no"}</div>` +
+        `<div style="display:flex;flex-wrap:wrap;gap:6px;">` +
+          `<button type="button" data-ht="60" style="padding:8px 10px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:600;">60 ms</button>` +
+          `<button type="button" data-ht="200" style="padding:8px 10px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:600;">200 ms</button>` +
+          `<button type="button" data-ht="1005" style="padding:8px 10px;border-radius:8px;border:0;background:#d97706;color:#fff;font-weight:600;">1005 ms</button>` +
+          `<button type="button" data-ht="cut0" style="padding:8px 10px;border-radius:8px;border:0;background:#059669;color:#fff;font-weight:600;">1005→0 (60ms)</button>` +
+          `<button type="button" data-ht="cut1" style="padding:8px 10px;border-radius:8px;border:0;background:#059669;color:#fff;font-weight:600;">1005→1 (60ms)</button>` +
+        `</div>`;
+      document.body.appendChild(box);
+      const logEl = box.querySelector("#aldHtLog");
+      box.addEventListener("click", e => {
+        if (e.target.closest("[data-ht-close]")) { box.remove(); return; }
+        const btn = e.target.closest("[data-ht]");
+        if (!btn) return;
+        e.stopPropagation();
+        const mode = btn.getAttribute("data-ht");
+        const act = navigator.userActivation ? `act=${navigator.userActivation.hasBeenActive}/${navigator.userActivation.isActive}` : "act=n/a";
+        let res = "no-api";
+        try {
+          if (typeof navigator.vibrate === "function") {
+            if (mode === "60") res = String(navigator.vibrate(60));
+            else if (mode === "200") res = String(navigator.vibrate([200]));
+            else if (mode === "1005") res = String(navigator.vibrate(1005));
+            else if (mode === "cut0") {
+              res = String(navigator.vibrate(1005));
+              setTimeout(() => { try { navigator.vibrate(0); } catch (_) {} }, 60);
+            } else if (mode === "cut1") {
+              res = String(navigator.vibrate(1005));
+              setTimeout(() => { try { navigator.vibrate([1]); } catch (_) {} }, 60);
+            }
+          }
+        } catch (err) { res = "ERR:" + err.message; }
+        logEl.textContent = `mode=${mode} → ret=${res} · ${act} · hidden=${document.hidden}`;
+      });
+    }
+    mountHapticDiagnostics();
 
     // Создаём DOM-контейнер
     let $backdrop = null;
@@ -1421,11 +1497,11 @@
       const anyBtn = e.target.closest("button:not(:disabled)");
       if (anyBtn) {
         if (anyBtn.classList.contains("ab-btn-cta") || anyBtn.classList.contains("ab-btn-danger-solid")) {
-          haptic("medium");
+          haptic("medium", true);
         } else if (anyBtn.classList.contains("ab-card") || anyBtn.classList.contains("ab-time-btn") || anyBtn.classList.contains("ab-quick-btn")) {
-          haptic("light");
+          haptic("light", true);
         } else {
-          haptic("selection");
+          haptic("selection", true);
         }
       }
 
@@ -1716,7 +1792,7 @@
     if (cfg.mode === "modal" && $backdrop) {
       $backdrop.addEventListener("click", e => {
         if (e.target === $backdrop || e.target.closest("[data-ab-close]")) {
-          if (e.target.closest("[data-ab-close]")) haptic("selection");
+          if (e.target.closest("[data-ab-close]")) haptic("selection", true);
           close();
         }
       });
@@ -1726,7 +1802,7 @@
       document.addEventListener("click", e => {
         const trg = e.target.closest("[data-open-booking]");
         if (trg) {
-          haptic("light");
+          haptic("light", true);
           e.preventDefault();
           open({
             doctor: trg.getAttribute("data-booking-doctor") || null,
@@ -1736,7 +1812,7 @@
         }
         const siteBtn = e.target.closest("a.btn, button.btn, .mobile-bar a, .header-call");
         if (siteBtn && !siteBtn.closest(".ald-w")) {
-          haptic("light");
+          haptic("light", true);
         }
       });
 
