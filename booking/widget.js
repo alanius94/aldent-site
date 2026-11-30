@@ -207,13 +207,49 @@
       } catch (_) {}
     }
 
-    function haptic(type) {
-      if (!tg || !tg.HapticFeedback) return;
+    // Скрытый iOS 17.4+ <input type="checkbox" switch> для нативной тактильной отдачи в Safari на iPhone
+    let $iosHapticLabel = null;
+    function triggerIosSwitchHaptic() {
       try {
-        if (type === "success") tg.HapticFeedback.notificationOccurred("success");
-        else if (type === "error") tg.HapticFeedback.notificationOccurred("error");
-        else tg.HapticFeedback.impactOccurred("light");
+        if (!$iosHapticLabel && document.body) {
+          const lbl = document.createElement("label");
+          lbl.setAttribute("aria-hidden", "true");
+          lbl.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+          const inp = document.createElement("input");
+          inp.type = "checkbox";
+          inp.setAttribute("switch", "");
+          inp.tabIndex = -1;
+          lbl.appendChild(inp);
+          document.body.appendChild(lbl);
+          $iosHapticLabel = lbl;
+        }
+        if ($iosHapticLabel) $iosHapticLabel.click();
       } catch (_) {}
+    }
+
+    function haptic(type) {
+      if (tg && tg.HapticFeedback) {
+        try {
+          if (type === "success") tg.HapticFeedback.notificationOccurred("success");
+          else if (type === "error") tg.HapticFeedback.notificationOccurred("error");
+          else if (type === "selection") tg.HapticFeedback.selectionChanged();
+          else if (type === "medium") tg.HapticFeedback.impactOccurred("medium");
+          else tg.HapticFeedback.impactOccurred("light");
+          return;
+        } catch (_) {}
+      }
+      if (navigator && typeof navigator.vibrate === "function") {
+        try {
+          if (type === "success") navigator.vibrate([14, 42, 24]);
+          else if (type === "error") navigator.vibrate([28, 35, 28]);
+          else if (type === "medium") navigator.vibrate(14);
+          else navigator.vibrate(9);
+          return;
+        } catch (_) {}
+      }
+      if (type !== "success" && type !== "error") {
+        triggerIosSwitchHaptic();
+      }
     }
 
     // Создаём DOM-контейнер
@@ -481,7 +517,6 @@
     function tapThen(el, fn, delay) {
       if (isTransitioning || state.busy) return;
       isTransitioning = true;
-      haptic("light");
       if (el) {
         if (el.classList.contains("ab-time-btn")) {
           $main.querySelectorAll(".ab-time-btn.is-sel").forEach(b => b.classList.remove("is-sel"));
@@ -1359,6 +1394,16 @@
 
     $main.addEventListener("click", e => {
       if (isTransitioning || state.busy) return;
+      const anyBtn = e.target.closest("button:not(:disabled)");
+      if (anyBtn) {
+        if (anyBtn.classList.contains("ab-btn-cta") || anyBtn.classList.contains("ab-btn-danger-solid")) {
+          haptic("medium");
+        } else if (anyBtn.classList.contains("ab-card") || anyBtn.classList.contains("ab-time-btn") || anyBtn.classList.contains("ab-quick-btn")) {
+          haptic("light");
+        } else {
+          haptic("selection");
+        }
+      }
 
       if (e.target.closest("#abRetrySlots")) {
         fetchSlots(true);
@@ -1646,19 +1691,29 @@
 
     if (cfg.mode === "modal" && $backdrop) {
       $backdrop.addEventListener("click", e => {
-        if (e.target === $backdrop || e.target.closest("[data-ab-close]")) close();
+        if (e.target === $backdrop || e.target.closest("[data-ab-close]")) {
+          if (e.target.closest("[data-ab-close]")) haptic("selection");
+          close();
+        }
       });
       document.addEventListener("keydown", e => {
         if (e.key === "Escape" && state.isOpen) close();
       });
       document.addEventListener("click", e => {
         const trg = e.target.closest("[data-open-booking]");
-        if (!trg) return;
-        e.preventDefault();
-        open({
-          doctor: trg.getAttribute("data-booking-doctor") || null,
-          service: trg.getAttribute("data-booking-service") || null
-        });
+        if (trg) {
+          haptic("light");
+          e.preventDefault();
+          open({
+            doctor: trg.getAttribute("data-booking-doctor") || null,
+            service: trg.getAttribute("data-booking-service") || null
+          });
+          return;
+        }
+        const siteBtn = e.target.closest("a.btn, button.btn, .mobile-bar a, .header-call");
+        if (siteBtn && !siteBtn.closest(".ald-w")) {
+          haptic("light");
+        }
       });
 
       function checkHashOpen() {
