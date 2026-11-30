@@ -234,14 +234,18 @@
         try {
           if (type === "success") {
             tgHaptic.notificationOccurred("success");
-            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 90);
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 80);
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 150);
           } else if (type === "error") {
             tgHaptic.notificationOccurred("error");
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 70);
           } else if (type === "heavy" || type === "medium") {
             tgHaptic.impactOccurred("heavy");
-            setTimeout(() => { try { tgHaptic.impactOccurred("rigid"); } catch (_) {} }, 30);
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 35);
+            setTimeout(() => { try { tgHaptic.impactOccurred("rigid"); } catch (_) {} }, 70);
           } else {
             tgHaptic.impactOccurred("heavy");
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 35);
           }
         } catch (_) {}
       }
