@@ -234,27 +234,28 @@
         try {
           if (type === "success") {
             tgHaptic.notificationOccurred("success");
+            setTimeout(() => { try { tgHaptic.impactOccurred("heavy"); } catch (_) {} }, 90);
           } else if (type === "error") {
             tgHaptic.notificationOccurred("error");
           } else if (type === "heavy" || type === "medium") {
             tgHaptic.impactOccurred("heavy");
+            setTimeout(() => { try { tgHaptic.impactOccurred("rigid"); } catch (_) {} }, 30);
           } else {
-            tgHaptic.impactOccurred("medium");
+            tgHaptic.impactOccurred("heavy");
           }
-          return;
         } catch (_) {}
       }
       if (navigator && typeof navigator.vibrate === "function") {
         try {
-          if (type === "success") navigator.vibrate([35, 55, 55]);
-          else if (type === "error") navigator.vibrate([50, 45, 50]);
-          else if (type === "heavy" || type === "medium") navigator.vibrate(42);
-          else if (type === "light") navigator.vibrate(30);
-          else navigator.vibrate(22);
+          if (type === "success") navigator.vibrate([70, 50, 110]);
+          else if (type === "error") navigator.vibrate([80, 45, 80]);
+          else if (type === "heavy" || type === "medium") navigator.vibrate(85);
+          else if (type === "light") navigator.vibrate(60);
+          else navigator.vibrate(45);
           return;
         } catch (_) {}
       }
-      if (type !== "success" && type !== "error") {
+      if (!tgHaptic && type !== "success" && type !== "error") {
         triggerIosSwitchHaptic();
       }
     }
