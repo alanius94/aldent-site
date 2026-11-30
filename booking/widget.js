@@ -228,22 +228,29 @@
     }
 
     function haptic(type) {
-      if (tg && tg.HapticFeedback) {
+      const rawTg = global.Telegram && global.Telegram.WebApp;
+      const tgHaptic = (tg && tg.HapticFeedback) || (rawTg && rawTg.platform && rawTg.platform !== "unknown" && rawTg.HapticFeedback);
+      if (tgHaptic) {
         try {
-          if (type === "success") tg.HapticFeedback.notificationOccurred("success");
-          else if (type === "error") tg.HapticFeedback.notificationOccurred("error");
-          else if (type === "selection") tg.HapticFeedback.selectionChanged();
-          else if (type === "medium") tg.HapticFeedback.impactOccurred("medium");
-          else tg.HapticFeedback.impactOccurred("light");
+          if (type === "success") {
+            tgHaptic.notificationOccurred("success");
+          } else if (type === "error") {
+            tgHaptic.notificationOccurred("error");
+          } else if (type === "heavy" || type === "medium") {
+            tgHaptic.impactOccurred("heavy");
+          } else {
+            tgHaptic.impactOccurred("medium");
+          }
           return;
         } catch (_) {}
       }
       if (navigator && typeof navigator.vibrate === "function") {
         try {
-          if (type === "success") navigator.vibrate([14, 42, 24]);
-          else if (type === "error") navigator.vibrate([28, 35, 28]);
-          else if (type === "medium") navigator.vibrate(14);
-          else navigator.vibrate(9);
+          if (type === "success") navigator.vibrate([35, 55, 55]);
+          else if (type === "error") navigator.vibrate([50, 45, 50]);
+          else if (type === "heavy" || type === "medium") navigator.vibrate(42);
+          else if (type === "light") navigator.vibrate(30);
+          else navigator.vibrate(22);
           return;
         } catch (_) {}
       }
