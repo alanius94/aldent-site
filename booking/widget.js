@@ -379,12 +379,49 @@
     }
 
     let memProfile = null;
+    const CYR_WORD_RE = /^[А-ЯЁа-яё]{2,}(?:-[А-ЯЁа-яё]{2,})*$/;
+    const NON_CYR_FIO_RE = /[^А-ЯЁа-яё\s-]/g;
+
+    function isCyrFioText(s) {
+      const t = String(s || "").trim();
+      return !!t && !/[^А-ЯЁа-яё\s-]/.test(t);
+    }
+
+    function normalizeCyrFio(s) {
+      return String(s || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .split(" ")
+        .filter(Boolean)
+        .map(w => w.split("-").map(p => p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : "").join("-"))
+        .join(" ");
+    }
+
+    function validateCyrFio(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return { ok: false, err: "укажите фамилию, имя и отчество на русском" };
+      if (/[^А-ЯЁа-яё\s-]/.test(s)) {
+        return { ok: false, err: "укажите ФИО только русскими буквами (без латиницы и цифр)" };
+      }
+      const parts = s.replace(/\s+/g, " ").split(" ").filter(Boolean);
+      if (parts.length < 3) {
+        return { ok: false, err: "укажите полностью фамилию, имя и отчество (3 слова)" };
+      }
+      if (!parts.slice(0, 3).every(w => CYR_WORD_RE.test(w))) {
+        return { ok: false, err: "проверьте ФИО: каждое слово должно состоять минимум из 2 русских букв" };
+      }
+      return { ok: true, value: normalizeCyrFio(parts.join(" ")) };
+    }
+
     function loadSavedProfile() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const p = JSON.parse(raw);
-          if (p && (p.fio || p.phone)) return p;
+          if (p && (p.fio || p.phone)) {
+            const fioClean = isCyrFioText(p.fio) ? p.fio : "";
+            return { fio: fioClean, phone: p.phone || "" };
+          }
         }
       } catch (_) {}
       return memProfile;
@@ -402,7 +439,10 @@
     function tgPrefillFio() {
       if (!tg || !tg.initDataUnsafe || !tg.initDataUnsafe.user) return "";
       const u = tg.initDataUnsafe.user;
-      if (u.last_name && u.first_name) return `${u.last_name} ${u.first_name}`.trim();
+      if (u.last_name && u.first_name) {
+        const cand = `${u.last_name} ${u.first_name}`.trim();
+        return isCyrFioText(cand) ? cand : "";
+      }
       return "";
     }
 
@@ -1104,9 +1144,9 @@
 
           <form class="ab-form-grid" id="abForm" novalidate>
             <label class="ab-fld">
-              <span>${other ? "ФИО пациента (кто придёт на приём)" : "Фамилия, имя, отчество"}</span>
+              <span>${other ? "ФИО пациента (полностью, по-русски)" : "Фамилия, имя, отчество (по-русски)"}</span>
               <input id="abFio" type="text" name="name" autocomplete="${other ? "off" : "name"}" autocapitalize="words" enterkeyhint="next" class="${state.badFields.fio ? "bad" + (doShake ? " is-shake" : "") : ""}" value="${esc(state.form.fio)}" placeholder="${other ? "Например: Иванов Артём Сергеевич" : "Иванова Мария Сергеевна"}">
-              <span class="ab-fld-hint">Укажите данные того, кто придёт на приём — так карточка в клинике оформится верно.</span>
+              <span class="ab-fld-hint" id="abFioHint">Только русскими буквами, обязательно с отчеством — так карточка в клинике оформится верно.</span>
             </label>
             <label class="ab-fld">
               <span>${other ? "Контактный телефон" : "Телефон"}</span>
@@ -1268,7 +1308,23 @@
         });
       }
 
+      const fFioHint = $main.querySelector("#abFioHint");
       fFio.addEventListener("input", () => {
+        const prev = fFio.value;
+        const cleaned = prev.replace(NON_CYR_FIO_RE, "");
+        if (cleaned !== prev) {
+          const pos = Math.max(0, (fFio.selectionStart || cleaned.length) - (prev.length - cleaned.length));
+          fFio.value = cleaned;
+          try { fFio.setSelectionRange(pos, pos); } catch (_) {}
+          if (fFioHint) {
+            fFioHint.textContent = "Переключите раскладку на русскую — ФИО вводится только кириллицей (с отчеством).";
+            fFioHint.style.color = "#C62828";
+          }
+          haptic("warning");
+        } else if (fFioHint && fFioHint.style.color) {
+          fFioHint.textContent = "Только русскими буквами, обязательно с отчеством — так карточка в клинике оформится верно.";
+          fFioHint.style.color = "";
+        }
         if (state.badFields.fio) {
           delete state.badFields.fio;
           fFio.classList.remove("bad", "is-shake");
@@ -1332,7 +1388,9 @@
 
       const errs = [];
       state.badFields = {};
-      if (state.form.fio.trim().split(/\s+/).length < 2) { errs.push("укажите фамилию и имя"); state.badFields.fio = true; }
+      const fioCheck = validateCyrFio(state.form.fio);
+      if (!fioCheck.ok) { errs.push(fioCheck.err); state.badFields.fio = true; }
+      else { state.form.fio = fioCheck.value; }
       if (state.form.phone.replace(/\D/g, "").length !== 11) { errs.push("проверьте номер телефона"); state.badFields.phone = true; }
       if (!state.form.consent) errs.push("нужно согласие на обработку персональных данных");
 
@@ -1359,7 +1417,7 @@
         doctor_id: doc.id,
         date: state.selectedDate,
         time: state.selectedTime,
-        fio: state.form.fio.trim(),
+        fio: state.form.fio,
         phone: "+" + state.form.phone.replace(/\D/g, ""),
         comment: commentParts.join(" · "),
         for_other_person: state.form.forOther,
