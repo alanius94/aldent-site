@@ -156,4 +156,4 @@ html,body{margin:0;padding:0;}
 #aldent-redesign .service .more{display:inline-block;margin-top:10px;font-weight:600;text-decoration:none}
 #aldent-redesign .svc-links{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:26px}
 @media (max-width:900px){#aldent-redesign .svc-hero-grid,#aldent-redesign .svc-cols{grid-template-columns:1fr}
-#aldent-redesign .svc-hero img{height:220px}#aldent-redesign .svc-side{position:static;order:-1}}
+#aldent-redesign .svc-hero img{height:220px}#aldent-redesign .svc-side{position:static;order:-1}#aldent-redesign .svc-cols.art .svc-side{order:0}}
