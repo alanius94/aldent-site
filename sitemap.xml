@@ -2,11 +2,57 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://aldentclinic.ru/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/lechenie-zubov/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/udalenie-zubov/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/implantaciya/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/all-on-4/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/protezirovanie/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/viniry/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/brekety/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://aldentclinic.ru/gigiena/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://aldentclinic.ru/zapis/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://aldentclinic.ru/privacy</loc>
+    <loc>https://aldentclinic.ru/privacy/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <priority>0.2</priority>
   </url>
 </urlset>
