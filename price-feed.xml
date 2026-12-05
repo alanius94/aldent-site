@@ -12,10 +12,8 @@
 <category id="4">Ортопедическая стоматология</category>
 <category id="5">Ортодонтия</category>
 <category id="6">Гигиена полости рта</category>
-<category id="7">Консультации</category>
 </categories>
 <offers>
-<offer id="1" available="true"><name>Консультация любого врача</name><url>https://aldentclinic.ru/#prices</url><price>0</price><currencyId>RUR</currencyId><categoryId>7</categoryId><description>Осмотр и обсуждение плана лечения</description></offer>
 <offer id="2" available="true"><name>Лечение кариеса «под ключ»</name><url>https://aldentclinic.ru/lechenie-zubov/</url><price>5000</price><currencyId>RUR</currencyId><categoryId>1</categoryId><description>Анестезия, лечение, пломба</description></offer>
 <offer id="3" available="true"><name>Лечение кариеса</name><url>https://aldentclinic.ru/lechenie-zubov/</url><price from="true">5000</price><currencyId>RUR</currencyId><categoryId>1</categoryId><description>Лечение кариеса с установкой пломбы</description></offer>
 <offer id="4" available="true"><name>Профессиональная гигиена полости рта</name><url>https://aldentclinic.ru/gigiena/</url><price>6000</price><currencyId>RUR</currencyId><categoryId>6</categoryId><description>Ультразвук, AirFlow, полировка</description></offer>
