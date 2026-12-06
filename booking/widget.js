@@ -5,7 +5,7 @@
   const API_URL = "https://functions.yandexcloud.net/d4elab3q8m3gm0up0ap8";
   const DURATION_MIN = 60;
   const HORIZON_DAYS = 45;
-  const SLOTS_CLIENT_TTL_MS = 45000;
+  const SLOTS_CLIENT_TTL_MS = 60000;
   const STORAGE_KEY = "aldent_booking_profile_v1";
 
   const COMMENT_CHIPS_BY_DOC = {
@@ -1884,6 +1884,18 @@
       checkHashOpen();
       attachIosHaptics(document);
       window.addEventListener("hashchange", checkHashOpen);
+      const warmSlots = () => {
+        if (state.slotsStatus === "idle") fetchSlots(false);
+      };
+      document.addEventListener("pointerenter", e => {
+        if (e.target && e.target.closest && e.target.closest("[data-open-booking]")) warmSlots();
+      }, true);
+      document.addEventListener("touchstart", e => {
+        if (e.target && e.target.closest && e.target.closest("[data-open-booking]")) warmSlots();
+      }, { passive: true, capture: true });
+      setTimeout(() => {
+        if (!document.hidden) warmSlots();
+      }, 1800);
     } else {
       const sp = new URLSearchParams(location.search);
       resetWidget({ doctor: sp.get("doctor"), service: sp.get("service") });
