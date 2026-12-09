@@ -631,6 +631,21 @@
 }
 .ald-w .ab-btn-danger-solid:hover { background: var(--ab-red2); }
 .ald-w .ab-btn-danger-solid:disabled { opacity: .65; cursor: wait; }
+.ald-w .ab-existing-box {
+  background: #F4F8FF;
+  border: 1.5px solid rgba(28,89,255,.35);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.ald-w .ab-existing-box b { color: var(--ab-ink); }
+.ald-w .ab-existing-note { color: var(--ab-mute); font-size: 12.5px; }
+.ald-w .ab-existing-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ald-w .ab-existing-btns .ab-btn-cta { flex: 1 1 220px; }
+.ald-w .ab-existing-btns .ab-btn-back { flex: 0 1 auto; }
 .ald-w .ab-done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ald-w .ab-btn-soft {
   display: inline-flex;

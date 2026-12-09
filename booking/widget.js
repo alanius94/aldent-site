@@ -490,6 +490,8 @@
       selectedDate: null,
       selectedTime: null,
       slotConflictMsg: "",
+      existingConflict: null,   // { appt_id, date, time, doctor_id, doctor_name, manage_token }
+      rescheduledFromLabel: "",
       reschedulingFrom: null,
       confirmCancel: false,
       doneStatus: "booked",
@@ -679,6 +681,8 @@
       state.selectedDate = null;
       state.selectedTime = null;
       state.slotConflictMsg = "";
+      state.existingConflict = null;
+      state.rescheduledFromLabel = "";
       state.reschedulingFrom = null;
       state.confirmCancel = false;
       state.doneStatus = "booked";
@@ -763,6 +767,7 @@
       }
       if (state.step === "form") {
         syncFormFromDom();
+        state.existingConflict = null;
         openCalendarStep(true, false);
         return;
       }
@@ -1171,12 +1176,27 @@
             ${state.err ? `<p class="ab-err ${doShake ? "is-shake" : ""}" id="abErr" role="alert">${esc(state.err)}</p>` : ""}
           </form>
 
-          <div class="ab-nav">
-            <button type="button" class="ab-btn-back" id="abBack" ${state.busy ? "disabled" : ""}>Выбрать другое время</button>
-            <button type="button" class="ab-btn-cta" id="abSubmit" ${state.busy ? "disabled" : ""}>
-              ${state.busy ? '<span class="ab-spinner-sm"></span>Записываем…' : "Записаться"}
-            </button>
-          </div>
+          ${state.existingConflict ? `
+            <div class="ab-existing-box is-reveal" id="abExistingBox" role="alert">
+              <div>
+                У вас уже есть запись к врачу <b>${esc(doc.shortName)}</b> на <b>${esc(humanDate(state.existingConflict.date))}, ${esc(state.existingConflict.time)}</b>.
+              </div>
+              <div class="ab-existing-note">Перенести её на <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}</b>? Прежняя запись снимется автоматически.</div>
+              <div class="ab-existing-btns">
+                <button type="button" class="ab-btn-cta" id="abExistingMove" ${state.busy ? "disabled" : ""}>
+                  ${state.busy && state.busyLabel ? `<span class="ab-spinner-sm"></span>${esc(state.busyLabel)}` : `🔁 Перенести на ${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}`}
+                </button>
+                <button type="button" class="ab-btn-back" id="abExistingKeep" ${state.busy ? "disabled" : ""}>Оставить обе записи</button>
+              </div>
+            </div>
+          ` : `
+            <div class="ab-nav">
+              <button type="button" class="ab-btn-back" id="abBack" ${state.busy ? "disabled" : ""}>Выбрать другое время</button>
+              <button type="button" class="ab-btn-cta" id="abSubmit" ${state.busy ? "disabled" : ""}>
+                ${state.busy ? '<span class="ab-spinner-sm"></span>Записываем…' : "Записаться"}
+              </button>
+            </div>
+          `}
         `;
         bindFormControls();
         return;
@@ -1214,6 +1234,9 @@
             <div class="ab-summary-box" style="text-align:left">
               <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime))} (${DURATION_MIN} мин)</b>
               <span>${esc(svc.bookingLabel)} · ${esc(doc.name)}</span>
+              ${state.doneStatus === "rescheduled" && state.rescheduledFromLabel ? `
+                <span class="ab-existing-note">Прежняя запись на ${esc(state.rescheduledFromLabel)} автоматически снята</span>
+              ` : ""}
               ${state.manageToken && !state.confirmCancel ? `
                 <div class="ab-summary-fix">
                   <span>Ошиблись временем?</span>
@@ -1294,6 +1317,12 @@
         if (d.length >= 7) f += "-" + d.slice(7, 9);
         if (d.length >= 9) f += "-" + d.slice(9, 11);
         fPhone.value = d ? f : "";
+        if (state.existingConflict && fPhone.value !== state.form.phone) {
+          state.form.phone = fPhone.value;
+          state.existingConflict = null;
+          render();
+          return;
+        }
         if (state.badFields.phone) {
           delete state.badFields.phone;
           fPhone.classList.remove("bad", "is-shake");
@@ -1324,6 +1353,15 @@
         } else if (fFioHint && fFioHint.style.color) {
           fFioHint.textContent = "Только русскими буквами, обязательно с отчеством — так карточка в клинике оформится верно.";
           fFioHint.style.color = "";
+        }
+        if (state.existingConflict && fFio.value !== state.form.fio) {
+          state.form.fio = fFio.value;
+          state.existingConflict = null;
+          const pos2 = fFio.selectionStart;
+          render();
+          const nf = $main.querySelector("#abFio");
+          if (nf) { nf.focus(); try { nf.setSelectionRange(pos2, pos2); } catch (_) {} }
+          return;
         }
         if (state.badFields.fio) {
           delete state.badFields.fio;
@@ -1360,6 +1398,7 @@
 
       fOther.addEventListener("change", () => {
         syncFormFromDom();
+        state.existingConflict = null;
         const saved = loadSavedProfile();
         if (state.form.forOther && saved && state.form.fio === saved.fio) {
           state.form.fio = "";
@@ -1380,7 +1419,7 @@
       }).then(r => r.json().catch(() => ({ ok: false, message: "Ошибка ответа сервера" })).then(json => ({ status: r.status, body: json })));
     }
 
-    function submitForm() {
+    function submitForm(allowDuplicate) {
       if (state.busy) return;
       syncFormFromDom();
       const hp = $main.querySelector("#abHp");
@@ -1413,6 +1452,7 @@
       const userNotes = [...state.form.commentTags.filter(t => activeChips.includes(t)), state.form.comment.trim()].filter(Boolean).join(", ");
       if (userNotes) commentParts.push(userNotes);
 
+      if (allowDuplicate) state.idemKey = makeIdemKey();
       const payload = {
         doctor_id: doc.id,
         date: state.selectedDate,
@@ -1421,17 +1461,28 @@
         phone: "+" + state.form.phone.replace(/\D/g, ""),
         comment: commentParts.join(" · "),
         for_other_person: state.form.forOther,
+        allow_duplicate: Boolean(allowDuplicate),
         source: tg ? "tg_webapp" : "website_widget",
         idempotency_key: state.idemKey
       };
 
       state.err = "";
+      state.existingConflict = null;
       state.busy = true;
       render();
 
       apiPost("book", payload)
         .then(({ status, body }) => {
           state.busy = false;
+          if (body && body.error === "existing_booking" && body.existing) {
+            state.existingConflict = body.existing;
+            state.err = "";
+            haptic("warning");
+            render();
+            const box = $main.querySelector("#abExistingBox");
+            if (box) try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
+            return;
+          }
           if (status === 409 || (body && body.error === "slot_taken")) {
             removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
             state.slotConflictMsg = (body && body.message) || `Время ${state.selectedTime} (${humanDate(state.selectedDate)}) только что заняли. Выберите другое окно — ваши данные сохранены.`;
@@ -1455,6 +1506,8 @@
           state.bookingId = body.booking_id || null;
           state.manageToken = body.manage_token || "";
           state.slotConflictMsg = "";
+          state.existingConflict = null;
+          state.rescheduledFromLabel = "";
           state.confirmCancel = false;
           state.doneStatus = "booked";
           state.step = "done";
@@ -1466,6 +1519,67 @@
         .catch(() => {
           state.busy = false;
           state.err = "Ошибка соединения. Проверьте интернет и попробуйте ещё раз.";
+          animErrShake = true;
+          haptic("error");
+          render();
+        });
+    }
+
+    function rescheduleExistingBooking() {
+      const ex = state.existingConflict;
+      if (!ex || !ex.manage_token || state.busy) return;
+      const doc = getDoctor();
+      state.busy = true;
+      state.busyLabel = "Переносим…";
+      state.err = "";
+      render();
+
+      apiPost("reschedule", {
+        manage_token: ex.manage_token,
+        doctor_id: doc.id,
+        date: state.selectedDate,
+        time: state.selectedTime
+      })
+        .then(({ status, body }) => {
+          state.busy = false;
+          state.busyLabel = "";
+          if (status === 409 || (body && body.error === "slot_taken")) {
+            removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
+            state.slotConflictMsg = (body && body.message) || "Это время уже занято, выберите другое.";
+            state.existingConflict = null;
+            state.selectedTime = null;
+            haptic("error");
+            openCalendarStep(true, true);
+            return;
+          }
+          if (!body || !body.ok) {
+            state.err = (body && body.message) || "Не удалось перенести запись — попробуйте ещё раз или напишите нам в Telegram.";
+            animErrShake = true;
+            haptic("error");
+            render();
+            return;
+          }
+          if (!state.form.forOther) {
+            saveProfile({ fio: state.form.fio.trim(), phone: state.form.phone.trim() });
+          }
+          removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
+          state.bookingId = body.booking_id || ex.appt_id || null;
+          state.manageToken = body.manage_token || ex.manage_token;
+          state.rescheduledFromLabel = `${humanDate(ex.date)}, ${ex.time}`;
+          state.existingConflict = null;
+          state.reschedulingFrom = null;
+          state.confirmCancel = false;
+          state.doneStatus = "rescheduled";
+          state.step = "done";
+          animDoneCheck = true;
+          haptic("success");
+          render();
+          fetchSlots(true);
+        })
+        .catch(() => {
+          state.busy = false;
+          state.busyLabel = "";
+          state.err = "Ошибка соединения при переносе. Попробуйте ещё раз.";
           animErrShake = true;
           haptic("error");
           render();
@@ -1501,9 +1615,12 @@
             render();
             return;
           }
+          const prevLabel = state.reschedulingFrom ? `${humanDate(state.reschedulingFrom.date)}, ${state.reschedulingFrom.time}` : "";
           state.doctorId = docId;
           state.selectedDate = iso;
           state.selectedTime = time;
+          if (body.manage_token) state.manageToken = body.manage_token;
+          state.rescheduledFromLabel = prevLabel;
           state.reschedulingFrom = null;
           state.doneStatus = "rescheduled";
           state.step = "done";
@@ -1808,6 +1925,7 @@
 
       if (e.target.closest("#abClearSaved")) {
         clearSavedProfile();
+        state.existingConflict = null;
         state.form = {
           fio: "",
           phone: "",
@@ -1822,7 +1940,9 @@
         return;
       }
 
-      if (e.target.closest("#abSubmit")) { submitForm(); return; }
+      if (e.target.closest("#abExistingMove")) { rescheduleExistingBooking(); return; }
+      if (e.target.closest("#abExistingKeep")) { submitForm(true); return; }
+      if (e.target.closest("#abSubmit")) { submitForm(false); return; }
       if (e.target.closest("#abReset")) { resetWidget(); return; }
     });
 
