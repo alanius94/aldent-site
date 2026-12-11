@@ -1157,6 +1157,11 @@
               <span>${other ? "Контактный телефон" : "Телефон"}</span>
               <input id="abPhone" type="tel" name="tel" inputmode="tel" autocomplete="tel" enterkeyhint="done" class="${state.badFields.phone ? "bad" + (doShake ? " is-shake" : "") : ""}" value="${esc(state.form.phone)}" placeholder="+7 (900) 000-00-00">
             </label>
+            <label class="ab-fld">
+              <span>Дата рождения пациента (необязательно)</span>
+              <input id="abBirth" type="date" autocomplete="off" min="1900-01-01" max="${toIso(mskNowDate())}" value="${esc(state.form.birth)}" class="${state.badFields.birth ? "bad" : ""}">
+              <span class="ab-fld-hint">Поможет сверить карточку, если номер телефона изменился или им пользуется вся семья.</span>
+            </label>
             <div class="ab-fld">
               <span>Комментарий для врача (необязательно)</span>
               <div class="ab-comment-chips">
@@ -1282,6 +1287,7 @@
       state.form.fio = fFio.value;
       const fPhone = $main.querySelector("#abPhone");
       if (fPhone) state.form.phone = fPhone.value;
+      state.form.birth = $main.querySelector("#abBirth").value;
       const fComment = $main.querySelector("#abComment");
       if (fComment) state.form.comment = fComment.value;
       const fConsent = $main.querySelector("#abConsent");
@@ -1298,8 +1304,20 @@
       const fComment = $main.querySelector("#abComment");
       const fOther = $main.querySelector("#abOther");
 
+      const fBirth = $main.querySelector("#abBirth");
+      fBirth.addEventListener("change", () => {
+        syncFormFromDom();
+        delete state.badFields.birth;
+        fBirth.classList.remove("bad");
+        maybeClearErr();
+        if (state.existingConflict) {
+          state.existingConflict = null;
+          render();
+        }
+      });
+
       function maybeClearErr() {
-        if (!state.badFields.fio && !state.badFields.phone && fConsent.checked) {
+        if (!state.badFields.fio && !state.badFields.phone && !state.badFields.birth && fConsent.checked) {
           state.err = "";
           const errEl = $main.querySelector("#abErr");
           if (errEl) errEl.remove();
@@ -1398,6 +1416,8 @@
 
       fOther.addEventListener("change", () => {
         syncFormFromDom();
+        state.form.birth = "";
+        delete state.badFields.birth;
         state.existingConflict = null;
         const saved = loadSavedProfile();
         if (state.form.forOther && saved && state.form.fio === saved.fio) {
@@ -1431,6 +1451,10 @@
       if (!fioCheck.ok) { errs.push(fioCheck.err); state.badFields.fio = true; }
       else { state.form.fio = fioCheck.value; }
       if (state.form.phone.replace(/\D/g, "").length !== 11) { errs.push("проверьте номер телефона"); state.badFields.phone = true; }
+      if (!$main.querySelector("#abBirth").validity.valid) {
+        errs.push("проверьте дату рождения");
+        state.badFields.birth = true;
+      }
       if (!state.form.consent) errs.push("нужно согласие на обработку персональных данных");
 
       if (errs.length) {
@@ -1458,6 +1482,7 @@
         date: state.selectedDate,
         time: state.selectedTime,
         fio: state.form.fio,
+        birth: state.form.birth || undefined,
         phone: "+" + state.form.phone.replace(/\D/g, ""),
         comment: commentParts.join(" · "),
         for_other_person: state.form.forOther,
