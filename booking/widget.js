@@ -162,9 +162,10 @@
     const d = new Date(iso + "T00:00");
     return `${WD_RU[d.getDay()]}, ${d.getDate()} ${MON_GEN[d.getMonth()]}`;
   };
-  const endHour = time => {
+  const endHour = (time, duration = DURATION_MIN) => {
     const [h, m] = time.split(":").map(Number);
-    return `${pad(h + 1)}:${pad(m)}`;
+    const end = h * 60 + m + duration;
+    return `${pad(Math.floor(end / 60))}:${pad(end % 60)}`;
   };
   const makeIdemKey = () => (global.crypto && crypto.randomUUID)
     ? crypto.randomUUID()
@@ -497,6 +498,8 @@
       doneStatus: "booked",
       manageToken: "",
       bookingId: null,
+      duration: DURATION_MIN,
+      resume: false,
       idemKey: makeIdemKey(),
       busy: false,              // true while POST book / reschedule / cancel is in flight
       busyLabel: "",
@@ -527,7 +530,7 @@
           state.slotsStatus = "ready";
           state.slotsFetchedAt = Date.now();
           state.slotsErr = "";
-          if (state.step === "calendar") {
+          if (state.step === "calendar" && !state.busy) {
             ensureValidCalendarDate(true);
             render();
           } else if (state.step === "pick" || state.step === "subpick") {
@@ -568,14 +571,26 @@
       return state.doctorId ? [state.doctorId] : [];
     }
 
+    function timesFor(id, date) {
+      const times = state.allSlots[id]?.[date] || [];
+      if (!state.reschedulingFrom || state.duration <= DURATION_MIN) return times;
+      return times.filter(time => {
+        for (let offset = DURATION_MIN; offset < state.duration; offset += DURATION_MIN) {
+          if (!times.includes(endHour(time, offset))) return false;
+        }
+        return true;
+      });
+    }
+
     function findNearestAcross(docIds) {
       let best = null;
       docIds.forEach(docId => {
         const map = state.allSlots[docId] || {};
         const keys = Object.keys(map).sort();
         for (const k of keys) {
-          if (map[k] && map[k].length) {
-            const cand = { date: k, time: map[k][0], docId };
+          const times = timesFor(docId, k);
+          if (times.length) {
+            const cand = { date: k, time: times[0], docId };
             if (!best || cand.date < best.date || (cand.date === best.date && cand.time < best.time)) {
               best = cand;
             }
@@ -587,7 +602,7 @@
     }
 
     function dayHasSlots(iso, docIds) {
-      return docIds.some(id => (state.allSlots[id] && state.allSlots[id][iso] || []).length > 0);
+      return docIds.some(id => timesFor(id, iso).length > 0);
     }
 
     function ensureValidCalendarDate(keepDate) {
@@ -688,6 +703,8 @@
       state.doneStatus = "booked";
       state.manageToken = "";
       state.bookingId = null;
+      state.duration = DURATION_MIN;
+      state.resume = false;
       state.idemKey = makeIdemKey();
       state.busy = false;
       state.busyLabel = "";
@@ -745,7 +762,7 @@
     function syncTgBackButton() {
       if (!tg || !tg.BackButton) return;
       try {
-        if (state.step === "pick" || state.step === "done") {
+        if (state.step === "pick" || state.step === "done" || state.step === "uncertain") {
           tg.BackButton.hide();
         } else {
           tg.BackButton.show();
@@ -754,7 +771,7 @@
     }
 
     function goBackStep() {
-      if (state.busy || isTransitioning) return;
+      if (state.busy || state.step === "uncertain" || isTransitioning) return;
       if (state.step === "calendar" && state.reschedulingFrom) {
         state.doctorId = state.reschedulingFrom.docId;
         state.selectedDate = state.reschedulingFrom.date;
@@ -792,6 +809,7 @@
     }
 
     function renderCrumbs() {
+      if (state.reschedulingFrom) return "";
       const svc = getService();
       const doc = getDoctor();
       const isCombined = state.combinedMode && svc && svc.combinedDocs && !state.reschedulingFrom;
@@ -817,21 +835,11 @@
           <h2 class="ab-h">${state.reschedulingFrom ? "Перенос записи" : "Выберите время"}</h2>
           ${isCombined
             ? ""
-            : `<div class="ab-doc-mini"><img src="${esc(getDoctor().photo)}" alt="${esc(getDoctor().name)}"><span class="ab-sub" style="margin:0">${esc(getDoctor().shortName)} · 60 мин</span></div>`}
+            : `<div class="ab-doc-mini"><img src="${esc(getDoctor().photo)}" alt="${esc(getDoctor().name)}"><span class="ab-sub" style="margin:0">${esc(getDoctor().shortName)} · ${state.duration} мин</span></div>`}
         </div>
         ${state.reschedulingFrom ? `<div class="ab-resched-banner">🔁 Перенос с ${esc(humanDate(state.reschedulingFrom.date))}, ${esc(state.reschedulingFrom.time)}</div>` : ""}
         ${state.slotConflictMsg ? `<div class="ab-warn-banner">⚠️ ${esc(state.slotConflictMsg)}</div>` : ""}
       `;
-
-      if (state.busy) {
-        return `
-          ${headerBlock}
-          <div class="ab-loading-box">
-            <div class="ab-spinner"></div>
-            <div>${esc(state.busyLabel || "Сохраняем изменения…")}</div>
-          </div>
-        `;
-      }
 
       if (state.slotsStatus === "loading" || state.slotsStatus === "idle") {
         return `
@@ -899,7 +907,7 @@
         let slotIdx = 0;
         const blocks = docIds.map(id => {
           const d = getDoctor(id);
-          const list = (state.allSlots[id] && state.allSlots[id][state.selectedDate]) || [];
+          const list = timesFor(id, state.selectedDate);
           if (!list.length) return "";
           const shortSpec = d.role.split(/[·,]/)[0].trim();
           return `
@@ -918,7 +926,7 @@
         timesHtml = blocks || `<span style="color:var(--ab-mute);font-size:13px">Нет свободных окон</span>`;
       } else {
         const id = docIds[0];
-        const list = (state.allSlots[id] && state.allSlots[id][state.selectedDate]) || [];
+        const list = timesFor(id, state.selectedDate);
         timesHtml = list.length
           ? `<div class="ab-times-grid">${list.map((t, i) => {
               const dly = refreshSlots ? ` style="animation-delay:${Math.min(i, 8) * 18}ms"` : "";
@@ -961,7 +969,7 @@
           <div class="ab-cal-grid">${cells}</div>
         </div>
         <div class="${refreshSlots ? "is-slots-refresh" : ""}">
-          <div class="ab-times-head">${state.selectedDate ? `${esc(humanDate(state.selectedDate))} · 60 мин` : "Свободное время"}</div>
+          <div class="ab-times-head">${state.selectedDate ? `${esc(humanDate(state.selectedDate))} · ${state.duration} мин` : "Свободное время"}</div>
           <div style="display:grid;gap:10px">${timesHtml}</div>
         </div>
         <div class="ab-waitlist-box">
@@ -980,6 +988,20 @@
 
     function renderInner() {
       syncTgBackButton();
+      if (state.busy) {
+        $main.innerHTML = `<div class="ab-loading-box" role="status"><div class="ab-spinner"></div>
+          <div>${esc(state.busyLabel || "Записываем…")}</div></div>`;
+        return;
+      }
+      if (state.step === "uncertain") {
+        $main.innerHTML = `<div class="ab-done-box">
+          <h2 class="ab-h">Нужно проверить запись</h2>
+          <p role="alert" class="ab-sub">${esc(state.err)}</p>
+          <a class="ab-btn-soft" href="tel:+79013898799">Позвонить в клинику</a>
+          <a class="ab-btn-soft ab-btn-tg" href="https://t.me/+79013898799" target="_blank" rel="noopener">Написать в Telegram</a>
+        </div>`;
+        return;
+      }
       const stepChanged = prevStep !== null && prevStep !== state.step;
       prevStep = state.step;
       if (stepChanged) {
@@ -1062,7 +1084,7 @@
             ${renderCrumbs()}
             <div>
               <h2 class="ab-h">К какому врачу?</h2>
-              <p class="ab-sub">${esc(svc.bookingLabel)} · 60 мин</p>
+              <p class="ab-sub">${esc(svc.bookingLabel)} · ${state.duration} мин</p>
             </div>
             <div class="ab-doc-list">
               ${docs.map(d => `
@@ -1120,6 +1142,7 @@
         const svc = getService();
         const doc = getDoctor();
         const other = state.form.forOther;
+        const moveMinutes = Number(state.existingConflict?.duration_min);
         const doShake = animErrShake;
         const doCommentReveal = animCommentReveal;
         animErrShake = false;
@@ -1130,10 +1153,10 @@
           <div>
             <h2 class="ab-h">Ваши данные</h2>
           </div>
-          <div class="ab-summary-box">
-            <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime))} (${DURATION_MIN} мин)</b>
+          ${state.existingConflict ? "" : `<div class="ab-summary-box">
+            <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime, state.duration))} (${state.duration} мин)</b>
             <span>${esc(svc.bookingLabel)}${svc.tag ? " (бесплатно)" : ""} · ${esc(doc.name)}</span>
-          </div>
+          </div>`}
 
           ${state.form.prefilled && !other ? `
             <div class="ab-saved-bar">
@@ -1181,12 +1204,12 @@
               <div>
                 У вас уже есть запись к врачу <b>${esc(doc.shortName)}</b> на <b>${esc(humanDate(state.existingConflict.date))}, ${esc(state.existingConflict.time)}</b>.
               </div>
-              <div class="ab-existing-note">Перенести её на <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}</b>? Прежняя запись снимется автоматически.</div>
+              <div class="ab-existing-note">Перенести её на <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime, moveMinutes))} (${moveMinutes} мин)</b>? Прежняя запись снимется автоматически.</div>
               <div class="ab-existing-btns">
                 <button type="button" class="ab-btn-cta" id="abExistingMove" ${state.busy ? "disabled" : ""}>
                   ${state.busy && state.busyLabel ? `<span class="ab-spinner-sm"></span>${esc(state.busyLabel)}` : `🔁 Перенести на ${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}`}
                 </button>
-                <button type="button" class="ab-btn-back" id="abExistingKeep" ${state.busy ? "disabled" : ""}>Оставить обе записи</button>
+                <button type="button" class="ab-btn-back" id="abExistingKeep" ${state.busy ? "disabled" : ""}>Оставить обе записи (новая — 60 мин)</button>
               </div>
             </div>
           ` : `
@@ -1232,7 +1255,7 @@
             </div>
             <h2 class="ab-h">${state.doneStatus === "rescheduled" ? "Запись перенесена" : "Вы записаны"}</h2>
             <div class="ab-summary-box" style="text-align:left">
-              <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime))} (${DURATION_MIN} мин)</b>
+              <b>${esc(humanDate(state.selectedDate))}, ${esc(state.selectedTime)}–${esc(endHour(state.selectedTime, state.duration))} (${state.duration} мин)</b>
               <span>${esc(svc.bookingLabel)} · ${esc(doc.name)}</span>
               ${state.doneStatus === "rescheduled" && state.rescheduledFromLabel ? `
                 <span class="ab-existing-note">Прежняя запись на ${esc(state.rescheduledFromLabel)} автоматически снята</span>
@@ -1416,11 +1439,29 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify(body)
-      }).then(r => r.json().catch(() => ({ ok: false, message: "Ошибка ответа сервера" })).then(json => ({ status: r.status, body: json })));
+      }).then(r => r.json().then(json => ({ status: r.status, body: json })));
+    }
+
+    function unknownResult(message) {
+      state.busy = false;
+      state.busyLabel = "";
+      state.step = "uncertain";
+      state.err = message || "Не получили подтверждение. Не повторяйте заявку. Уточните результат в клинике.";
+      haptic("warning");
+      render();
+    }
+
+    function confirmed(body, expectedId) {
+      return body?.ok === true && /^[1-9][0-9]*$/.test(String(body.booking_id)) &&
+        (!expectedId || String(body.booking_id) === String(expectedId));
+    }
+
+    function validDuration(minutes) {
+      return Number.isInteger(minutes) && minutes >= 15 && minutes <= 360;
     }
 
     function submitForm(allowDuplicate) {
-      if (state.busy) return;
+      if (state.busy || state.step !== "form") return;
       syncFormFromDom();
       const hp = $main.querySelector("#abHp");
       if (hp && hp.value) return;
@@ -1474,7 +1515,14 @@
       apiPost("book", payload)
         .then(({ status, body }) => {
           state.busy = false;
+          if (body?.error === "booking_uncertain") return unknownResult(body.message);
+          if (!body || (status >= 500 && !body.error) || (body.ok && !confirmed(body))) return unknownResult();
           if (body && body.error === "existing_booking" && body.existing) {
+            if (!validDuration(body.existing.duration_min) || !body.existing.manage_token) {
+              state.err = "Для переноса этой записи свяжитесь с администратором.";
+              render();
+              return;
+            }
             state.existingConflict = body.existing;
             state.err = "";
             haptic("warning");
@@ -1483,7 +1531,7 @@
             if (box) try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
             return;
           }
-          if (status === 409 || (body && body.error === "slot_taken")) {
+          if (body?.error === "slot_taken") {
             removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
             state.slotConflictMsg = (body && body.message) || `Время ${state.selectedTime} (${humanDate(state.selectedDate)}) только что заняли. Выберите другое окно — ваши данные сохранены.`;
             state.selectedTime = null;
@@ -1503,7 +1551,11 @@
             saveProfile({ fio: state.form.fio.trim(), phone: state.form.phone.trim() });
           }
           removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
-          state.bookingId = body.booking_id || null;
+          state.doctorId = payload.doctor_id;
+          state.selectedDate = payload.date;
+          state.selectedTime = payload.time;
+          state.duration = DURATION_MIN;
+          state.bookingId = body.booking_id;
           state.manageToken = body.manage_token || "";
           state.slotConflictMsg = "";
           state.existingConflict = null;
@@ -1517,11 +1569,7 @@
           fetchSlots(true);
         })
         .catch(() => {
-          state.busy = false;
-          state.err = "Ошибка соединения. Проверьте интернет и попробуйте ещё раз.";
-          animErrShake = true;
-          haptic("error");
-          render();
+          unknownResult();
         });
     }
 
@@ -1543,9 +1591,11 @@
         .then(({ status, body }) => {
           state.busy = false;
           state.busyLabel = "";
-          if (status === 409 || (body && body.error === "slot_taken")) {
+          if (body?.error === "booking_uncertain") return unknownResult(body.message);
+          if (!body || (status >= 500 && !body.error)) return unknownResult();
+          if (body?.error === "slot_taken") {
             removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
-            state.slotConflictMsg = (body && body.message) || "Это время уже занято, выберите другое.";
+            state.slotConflictMsg = body.message || "Это время уже занято, выберите другое.";
             state.existingConflict = null;
             state.selectedTime = null;
             haptic("error");
@@ -1563,7 +1613,9 @@
             saveProfile({ fio: state.form.fio.trim(), phone: state.form.phone.trim() });
           }
           removeSlotLocally(doc.id, state.selectedDate, state.selectedTime);
-          state.bookingId = body.booking_id || ex.appt_id || null;
+          if (!confirmed(body, ex.appt_id) || !validDuration(body.duration_min)) return unknownResult();
+          state.duration = body.duration_min;
+          state.bookingId = body.booking_id;
           state.manageToken = body.manage_token || ex.manage_token;
           state.rescheduledFromLabel = `${humanDate(ex.date)}, ${ex.time}`;
           state.existingConflict = null;
@@ -1577,12 +1629,7 @@
           fetchSlots(true);
         })
         .catch(() => {
-          state.busy = false;
-          state.busyLabel = "";
-          state.err = "Ошибка соединения при переносе. Попробуйте ещё раз.";
-          animErrShake = true;
-          haptic("error");
-          render();
+          unknownResult();
         });
     }
 
@@ -1602,7 +1649,9 @@
         .then(({ status, body }) => {
           state.busy = false;
           state.busyLabel = "";
-          if (status === 409 || (body && body.error === "slot_taken")) {
+          if (body?.error === "booking_uncertain") return unknownResult(body.message);
+          if (!body || (status >= 500 && !body.error)) return unknownResult();
+          if (body?.error === "slot_taken") {
             removeSlotLocally(docId, iso, time);
             state.slotConflictMsg = (body && body.message) || "Это время уже занято, выберите другое.";
             haptic("error");
@@ -1615,6 +1664,8 @@
             render();
             return;
           }
+          if (!confirmed(body, state.bookingId) || !validDuration(body.duration_min)) return unknownResult();
+          state.duration = body.duration_min;
           const prevLabel = state.reschedulingFrom ? `${humanDate(state.reschedulingFrom.date)}, ${state.reschedulingFrom.time}` : "";
           state.doctorId = docId;
           state.selectedDate = iso;
@@ -1630,11 +1681,7 @@
           fetchSlots(true);
         })
         .catch(() => {
-          state.busy = false;
-          state.busyLabel = "";
-          state.slotConflictMsg = "Ошибка соединения при переносе. Попробуйте ещё раз.";
-          haptic("error");
-          render();
+          unknownResult();
         });
     }
 
@@ -1695,6 +1742,7 @@
       const jump = e.target.closest("[data-jump]");
       if (jump) {
         if (state.step === "form") syncFormFromDom();
+        state.existingConflict = null;
         const wasCombined = state.combinedMode;
         state.combinedMode = false;
         state.slotConflictMsg = "";
@@ -1953,12 +2001,19 @@
         $backdrop.setAttribute("aria-hidden", "false");
         document.documentElement.style.overflow = "hidden";
       }
+      // Повторное открытие не должно сбрасывать заявку в полёте или скрывать непрочитанный результат.
+      if (state.busy || state.resume) {
+        state.resume = false;
+        render();
+        return;
+      }
       resetWidget(preset);
       fetchSlots(false);
     }
 
     function close() {
       if (cfg.mode !== "modal" || !$backdrop || !state.isOpen) return;
+      state.resume = state.busy;
       state.isOpen = false;
       $backdrop.classList.remove("is-open");
       $backdrop.setAttribute("aria-hidden", "true");
