@@ -191,8 +191,12 @@
       mountEl: null,
       imgBase: "img/",
       privacyUrl: "privacy/",
+      consentUrl: "",
       apiUrl: API_URL
     }, options || {});
+    if (!cfg.consentUrl) {
+      cfg.consentUrl = String(cfg.privacyUrl || "privacy/").replace(/privacy\/?$/, "consent/");
+    }
 
     const DOCTORS = DOCTORS_BASE.map(d => Object.assign({}, d, {
       photo: cfg.imgBase.replace(/\/?$/, "/") + d.photoFile
@@ -1171,7 +1175,7 @@
             <input id="abHp" name="website" class="ab-hp" tabindex="-1" autocomplete="off" aria-hidden="true">
             <label class="ab-chk ${doShake && !state.form.consent ? "is-shake" : ""}">
               <input type="checkbox" id="abConsent" ${state.form.consent ? "checked" : ""}>
-              <span>Согласен на обработку персональных данных в соответствии с <a href="${esc(cfg.privacyUrl)}" target="_blank" rel="noopener">политикой конфиденциальности</a></span>
+              <span>Даю <a href="${esc(cfg.consentUrl)}" target="_blank" rel="noopener">согласие на обработку персональных данных</a> и ознакомлен(а) с <a href="${esc(cfg.privacyUrl)}" target="_blank" rel="noopener">Политикой обработки ПДн</a></span>
             </label>
             ${state.err ? `<p class="ab-err ${doShake ? "is-shake" : ""}" id="abErr" role="alert">${esc(state.err)}</p>` : ""}
           </form>
